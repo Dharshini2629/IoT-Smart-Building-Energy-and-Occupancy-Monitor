@@ -1,0 +1,5 @@
+IF DB_ID(N'IoTSmartBuildingDB') IS NULL
+BEGIN
+	CREATE DATABASE IoTSmartBuildingDB;
+END;
+GO

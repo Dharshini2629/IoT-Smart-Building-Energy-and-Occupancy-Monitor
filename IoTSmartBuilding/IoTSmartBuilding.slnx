@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="IoTSmartBuilding.csproj" />
+  <Project Path="Tests/IoTSmartBuilding.Tests.csproj" />
+</Solution>
