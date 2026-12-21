@@ -1,335 +1,107 @@
 # IoT Smart Building Energy and Occupancy Monitor
 
-A menu-driven, database-backed **console application** (C# / .NET, SQL Server) for a facility manager who oversees buildings made up of zones, each with temperature and power-meter devices. Sensor readings come in through a simulator, threshold rules raise alerts, faulty devices lead to work orders, and energy use is billed by tariff slab.
+A console-based, database-backed application for managing smart buildings. A facility manager registers buildings, zones and devices; sensor readings are added through a simulator; threshold rules raise alerts; faulty devices lead to work orders; and energy use is billed using a two-slab tariff.
 
-> Capstone project · Hexaware Technologies employee training · C# (.NET) track
-
-> *How can we transform building data into meaningful operational decisions?*
-
----
-
-## Table of contents
-
-1. [The problem](#the-problem)
-2. [Features](#features)
-3. [Tech stack](#tech-stack)
-4. [Architecture and project structure](#architecture-and-project-structure)
-5. [Database design](#database-design)
-6. [Business rules](#business-rules)
-7. [Getting started](#getting-started)
-8. [Using the application](#using-the-application)
-9. [Running the tests](#running-the-tests)
-10. [Demo scenarios](#demo-scenarios)
-11. [Screenshots](#screenshots)
-12. [Assumptions](#assumptions)
-13. [Use of AI assistance](#use-of-ai-assistance)
-14. [Author](#author)
-
----
-
-## The problem
-
-Buildings waste energy, and faulty sensors go unnoticed until occupants complain.
-
-| Problem | Business impact |
-| --- | --- |
-| Energy wastage | Higher operating costs |
-| Silent devices | Missed readings |
-| Threshold breaches | Delayed identification |
-| Manual maintenance | Slower resolution |
-
-The application follows a **Monitor → Detect → Act** loop: collect readings from every device, spot breaches and silent devices, then raise alerts and create work orders.
-
-**Actors**
-
-- **Facility Manager** – oversees buildings, acts on alerts, tracks energy cost.
-- **Technician** – handles work orders raised for faulty devices.
+Built with C# (.NET 10) and Microsoft SQL Server.
 
 ## Features
 
-| Ref | Capability |
-| --- | --- |
-| **FR1** | Register buildings, zones and devices |
-| **FR2** | Add sensor readings, including a simulator that generates sample readings |
-| **FR3** | Define threshold rules and raise alerts when readings breach them |
-| **FR4** | Create work orders for faulty devices, assign technicians and close the orders |
-| **FR5** | Calculate energy consumption and cost per zone |
+- **FR1** – Register buildings, zones and devices
+- **FR2** – Add sensor readings, with a simulator that generates sample readings
+- **FR3** – Define threshold rules and raise alerts when readings breach them
+- **FR4** – Create work orders for faulty devices, assign technicians and close the orders
+- **FR5** – Calculate energy consumption and cost per zone
 
-**Reports** (all available from the menu)
+**Reports**
 
-| Ref | Report |
-| --- | --- |
-| **R1** | Energy used per zone per day |
-| **R2** | Devices that are currently offline |
-| **R3** | Work orders by status |
+- **R1** – Energy used per zone per day
+- **R2** – Devices that are currently offline
+- **R3** – Work orders by status
 
-> **Scope note:** this is a console application. There is no GUI, web dashboard or REST API. "Occupancy" appears in the project title, but the implemented requirements cover readings, alerts, maintenance and energy cost; occupancy detection is not implemented.
+## Tech Stack
 
-## Tech stack
+- C# on .NET 10
+- Microsoft SQL Server (T-SQL), managed with SSMS
+- ADO.NET with `Microsoft.Data.SqlClient`
+- xUnit for unit testing
 
-| Area | Choice |
-| --- | --- |
-| Language / runtime | C# on .NET 10 |
-| Application type | Console application |
-| Database | Microsoft SQL Server (T-SQL), managed in SSMS |
-| Database name | `IoTSmartBuildingDB` |
-| Connectivity | ADO.NET with `Microsoft.Data.SqlClient` 8.0.0 |
-| Settings | `appsettings.json` |
-| Money values | `decimal` (never floating point) |
-| Unit testing | xUnit (separate test project) |
-
-## Architecture and project structure
-
-The code follows a layered design. Entity classes carry data only; business rules live in the service layer.
-
-```
-┌──────────────────────────────────────────────────────────┐
-│ PRESENTATION   MainModule · console menu · input checks  │
-├──────────────────────────────────────────────────────────┤
-│ SERVICE        ISmartBuildingService                     │
-│                SmartBuildingServiceImpl                  │
-│                business rules · validation · tariff      │
-├──────────────────────────────────────────────────────────┤
-│ DATA ACCESS    ISmartBuildingDao · SqlSmartBuildingDao   │
-│                CRUD · parameterised SQL                  │
-├──────────────────────────────────────────────────────────┤
-│ DATABASE       Microsoft SQL Server (IoTSmartBuildingDB) │
-└──────────────────────────────────────────────────────────┘
-  Entity, Exceptions and Util support every layer.
-  Tests live in a separate xUnit project.
-```
-
-| Layer | Namespace | Purpose |
-| --- | --- | --- |
-| entity | `Entity` | Data models (private backing fields exposed as properties, default and parameterised constructors, no business logic) |
-| dao | `Dao` | Service interface and its SQL Server implementation |
-| exception | `Exceptions` | User-defined exceptions (a base exception plus specific ones for rule violations and not-found records) |
-| util | `Util` | Property reader and database connection class |
-| main | `Main` | `MainModule` – the menu-driven console application |
-| tests | test project | xUnit tests |
-
-### File structure
+## Project Structure
 
 ![Project file structure](docs/images/project-structure.png)
 
-**Engineering practices:** separation of concerns, parameterised queries on every database call (SQL-injection safe), connections and commands closed after use, no hard-coded credentials, and user-defined exceptions thrown from the service layer and handled in `MainModule`.
+The application uses a layered design:
 
-## Database design
+- **Entity** – data models
+- **Dao** – service interface and SQL Server implementation (parameterised queries)
+- **Exceptions** – user-defined exceptions
+- **Util** – property reader and database connection
+- **Main** – `MainModule`, the menu-driven console application
+- **Tests** – xUnit test project
 
-The schema targets **Third Normal Form** and has 8 core entities: **Building, Zone, Device, Reading, Threshold Rule, Alert, Work Order, Technician**, plus the **Device Threshold Rule** junction table.
+## Database Design
 
-### Relationships
-
-- One **building** has many **zones**.
-- One **zone** has many **devices**.
-- One **device** generates many **readings**.
-- **Devices ↔ threshold rules** are many-to-many, implemented with the `Device Threshold Rule` junction table.
-- An **alert** references a device, the reading that caused it, and the rule that was breached.
-- A **work order** references a device and the technician assigned to it.
+The schema is in Third Normal Form and contains eight entities: Building, Zone, Device, Reading, Threshold Rule, Alert, Work Order and Technician. Devices and threshold rules have a many-to-many relationship, implemented through the `Device Threshold Rule` junction table.
 
 ![ER diagram](docs/images/er-diagram.png)
 
-<details>
-<summary>Text version of the ER diagram (Mermaid)</summary>
+## Business Rules
 
-```mermaid
-erDiagram
-    BUILDING ||--o{ ZONE : contains
-    ZONE ||--o{ DEVICE : has
-    DEVICE ||--o{ READING : generates
-    DEVICE ||--o{ DEVICE_THRESHOLD_RULE : "linked via"
-    THRESHOLD_RULE ||--o{ DEVICE_THRESHOLD_RULE : "applies via"
-    DEVICE ||--o{ ALERT : raises
-    READING ||--o{ ALERT : triggers
-    THRESHOLD_RULE ||--o{ ALERT : "breached by"
-    DEVICE ||--o{ WORK_ORDER : "needs"
-    TECHNICIAN ||--o{ WORK_ORDER : "assigned to"
-
-    BUILDING { int BuildingId PK
-        string BuildingName
-        string City }
-    ZONE { int ZoneId PK
-        int BuildingId FK
-        string ZoneName }
-    DEVICE { int DeviceId PK
-        int ZoneId FK
-        string DeviceStatus }
-    READING { int ReadingId PK
-        int DeviceId FK
-        decimal ReadingValue }
-    THRESHOLD_RULE { int RuleId PK
-        string MetricType
-        decimal MinValue
-        decimal MaxValue }
-    DEVICE_THRESHOLD_RULE { int DeviceId FK
-        int RuleId FK }
-    ALERT { int AlertId PK
-        int DeviceId FK
-        int ReadingId FK
-        int RuleId FK }
-    WORK_ORDER { int WorkOrderId PK
-        int DeviceId FK
-        int TechnicianId FK }
-    TECHNICIAN { int TechnicianId PK
-        string TechnicianStatus }
-```
-
-</details>
-
-### SQL scripts
-
-<!-- TODO: adjust file names to match your repository. -->
-
-| Script | Contents |
+| Rule | Description |
 | --- | --- |
-| `sql/01_create_tables.sql` | Tables with primary keys, foreign keys, `UNIQUE` and `NOT NULL` constraints |
-| `sql/02_sample_data.sql` | Sample data (at least 5 rows per master table, 15+ readings) |
-| `sql/03_reports.sql` | Report queries R1–R3 and the report view |
+| BR1 | Readings outside the physically possible range are rejected (temperature −50 to 100 °C, power 0 to 100,000 kWh). |
+| BR2 | A device with no reading for 30 minutes is marked Offline. |
+| BR3 | Repeated breaches of the same rule within five minutes raise only one alert. |
+| BR4 | A work order can only be assigned to an available technician. |
 
-The database also includes at least one SQL **view** supporting a report, and at least one **transaction** that updates several tables with commit and rollback.
+Work orders move through **Open → In Progress → Closed**.
 
-## Business rules
+Energy cost uses a two-slab tariff: ₹5 per kWh for the first 100 kWh and ₹8 per kWh above that.
 
-Every rule is enforced in the service layer, and a violation raises a user-defined exception.
+## Setup
 
-| Ref | Rule | Detail |
-| --- | --- | --- |
-| **BR1** | Valid sensor readings | Out-of-range values are rejected with `InvalidReadingException`. Temperature: −50 to 100 °C. Power: 0 to 100,000 kWh |
-| **BR2** | Silent-device detection | A device with no reading for **30 minutes** is marked **Offline** |
-| **BR3** | Alert deduplication | Repeated breaches of the same rule within **5 minutes** raise only **one** alert (the reading itself is still saved) |
-| **BR4** | Valid technician assignment | A work order can only go to a technician who is **Active** and has no other work order in progress |
+**Prerequisites:** .NET 10 SDK, Microsoft SQL Server, SSMS.
 
-**Work order lifecycle:** `Open → In Progress → Closed`
+1. Clone the repository.
 
-**Energy cost – two-slab tariff**
+   ```bash
+   git clone https://github.com/Dharshini2629/IoT-Smart-Building-Energy-and-Occupancy-Monitor.git
+   ```
 
-| Consumption | Rate |
-| --- | --- |
-| First 100 kWh | ₹5 per kWh |
-| Above 100 kWh | ₹8 per kWh |
+2. Create the database `IoTSmartBuildingDB` and run the SQL script in the `SQl` folder in SSMS.
 
-Example: 150 kWh costs (100 × 5) + (50 × 8) = **₹900**.
+3. Update the connection settings in `appsettings.json` with your server, database name and credentials.
 
-## Getting started
-
-### Prerequisites
-
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- Microsoft SQL Server (Express, Developer or a container) and SQL Server Management Studio (SSMS)
-- Git
-
-### 1. Clone the repository
+## Running the Application
 
 ```bash
-git clone <your-repository-url>
-cd <repository-folder>
+dotnet run --project IoTSmartBuilding
 ```
 
-### 2. Create the database
+The application shows a menu with an option for every feature and report, and runs until you choose Exit. Invalid input and rule violations are handled with clear messages.
 
-In SSMS, create a database named `IoTSmartBuildingDB`, then run the scripts in order:
-
-1. `sql/01_create_tables.sql`
-2. `sql/02_sample_data.sql`
-3. `sql/03_reports.sql`
-
-Or from the command line:
-
-```bash
-sqlcmd -S localhost -Q "CREATE DATABASE IoTSmartBuildingDB"
-sqlcmd -S localhost -d IoTSmartBuildingDB -i sql/01_create_tables.sql
-sqlcmd -S localhost -d IoTSmartBuildingDB -i sql/02_sample_data.sql
-sqlcmd -S localhost -d IoTSmartBuildingDB -i sql/03_reports.sql
-```
-
-### 3. Configure the connection
-
-Credentials live only in the settings file, never in the source code. Edit `appsettings.json`:
-
-<!-- TODO: match the key names your PropertyReader actually reads. -->
-```json
-{
-  "Database": {
-    "Host": "localhost",
-    "Port": 1433,
-    "DatabaseName": "IoTSmartBuildingDB",
-    "Username": "your_username",
-    "Password": "your_password"
-  }
-}
-```
-
-### 4. Build and run
-
-```bash
-dotnet restore
-dotnet build
-dotnet run --project <path-to-console-project>
-```
-
-## Using the application
-
-The console menu loops until you choose **Exit**. Invalid input, missing records and broken business rules all produce friendly messages; the menu never crashes.
-
-<!-- TODO: replace with your real menu text. -->
-```
-===== IoT Smart Building Monitor =====
- 1. Register building / zone / device        (FR1)
- 2. Add sensor reading / run simulator       (FR2)
- 3. Define threshold rule / view alerts      (FR3)
- 4. Create, assign and close work orders     (FR4)
- 5. Energy consumption and cost per zone     (FR5)
- 6. Report: energy per zone per day          (R1)
- 7. Report: offline devices                  (R2)
- 8. Report: work orders by status            (R3)
- 0. Exit
-```
-
-## Running the tests
-
-The suite has **23 xUnit tests** (the requirement is at least 15) covering the business rules, work order lifecycle, tariff calculation, reports, not-found exceptions and input validation. Highlights include rejection of an out-of-range 900 °C reading and a device silent for more than 30 minutes being marked Offline.
+## Running the Tests
 
 ```bash
 dotnet test
 ```
 
-### Code coverage
+The project includes 23 xUnit tests covering the business rules, work order lifecycle, tariff calculation, reports, not-found exceptions and input validation.
+
+### Code Coverage
+
+```bash
+dotnet test --collect:"XPlat Code Coverage"
+```
 
 ![Code coverage report](docs/images/coverage-report.png)
 
-<!-- TODO: add the command you used to generate coverage, e.g. `dotnet test --collect:"XPlat Code Coverage"`, and the overall percentage. -->
-
-> Tests run against the database. Use a separate test database, or make sure each test cleans up the rows it creates, so tests can run in any order.
-
-<!-- TODO: after running `dotnet test`, record the real result here, e.g. "Passed: 23, Failed: 0". -->
-
-## Demo scenarios
-
-| ID | Scenario | Expected result |
-| --- | --- | --- |
-| **A1** | Submit a reading of 900 °C, then three high readings within two minutes | The 900 °C reading is rejected with `InvalidReadingException`; the three high readings produce a **single** alert |
-| **A2** | Leave a device silent past 30 minutes | The device is marked **Offline**, and a work order is assigned to an **available** technician |
-
-## Screenshots
-
-<!-- TODO: add real screenshots from your own run and update the paths. -->
-
-| | |
-| --- | --- |
-| Main menu | `![Main menu](docs/screenshots/menu.png)` |
-| Devices and readings | `![Readings](docs/screenshots/readings.png)` |
-| Alert / work order | `![Alerts](docs/screenshots/alerts.png)` |
-| Energy cost report | `![Energy report](docs/screenshots/energy-report.png)` |
-| Test results | `![Tests](docs/screenshots/tests.png)` |
-
 ## Assumptions
 
-<!-- TODO: edit this list to match the decisions you actually made. -->
+- Temperature readings are in °C and power readings are in kWh.
+- A reading that breaches a rule is still saved; only the duplicate alert is suppressed.
+- An available technician is one who is Active and has no other work order in progress.
+- Energy cost per zone is calculated on the zone's total consumption using the two-slab tariff.
 
-- Temperature readings are in °C and power readings in kWh; the physical limits in BR1 are temperature −50 to 100 °C and power 0 to 100,000 kWh.
-- A reading that breaches a threshold rule is still saved; only the duplicate alert is suppressed.
-- "Available technician" means status Active with no other work order in progress.
-- The energy cost for a zone is calculated on the zone's total consumption using the two-slab tariff above.
-- Monetary values use `decimal` and are shown in rupees (₹).
+## AI Assistance
 
-
+An AI assistant was used to help draft this README. I have reviewed all of the project's code and can explain every part of it.
