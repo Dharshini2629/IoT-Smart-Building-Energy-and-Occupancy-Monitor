@@ -1,6 +1,6 @@
 # IoT Smart Building Energy and Occupancy Monitor
 
-A console-based, database-backed application for managing smart buildings. A facility manager registers buildings, zones and devices; sensor readings are added through a simulator; threshold rules raise alerts; faulty devices lead to work orders; and energy use is billed using a two-slab tariff.
+The IoT Smart Building Energy and Occupancy Monitor is a console-based application that you will build as your final capstone project. A facility manager oversees buildings made up of zones with temperature and power-meter devices. Readings are added through a simulator, rules raise alerts, faulty devices lead to work orders, and energy use is billed by tariff slab.
 
 Built with C# (.NET 10) and Microsoft SQL Server.
 
