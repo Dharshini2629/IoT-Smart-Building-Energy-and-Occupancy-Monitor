@@ -1,4 +1,5 @@
 # IoT Smart Building Energy and Occupancy Monitor
+
 The IoT Smart Building Energy and Occupancy Monitor is a console-based application that you will build as your final capstone project. A facility manager oversees buildings made up of zones with temperature and power-meter devices. Readings are added through a simulator, rules raise alerts, faulty devices lead to work orders, and energy use is billed by tariff slab.
 
 ## Table of Contents
@@ -11,7 +12,6 @@ The IoT Smart Building Energy and Occupancy Monitor is a console-based applicati
 - [Getting Started](#getting-started)
 - [Testing](#testing)
 - [Assumptions](#assumptions)
-- [AI Usage](#ai-usage)
 
 ## Overview
 
@@ -25,14 +25,14 @@ Buildings waste energy, and faulty sensors often go unnoticed until occupants co
 The system follows a **Monitor → Detect → Act** workflow:
 
 ```mermaid
-flowchart LR
+flowchart TB
     A[Device reading] --> B{Valid?}
     B -- No --> X[Rejected<br/>InvalidReadingException]
     B -- Yes --> C[(Store reading)]
     C --> D{Threshold<br/>breached?}
-    D -- Yes --> E[Raise alert<br/>one per 5 min]
     D -- No --> F[Energy and reporting]
-    E --> G[Work order]
+    D -- Yes --> E[Raise alert<br/>one per 5 min]
+    E --> G[Create work order]
     G --> H[Assign technician]
     H --> F
 ```
@@ -148,10 +148,6 @@ dotnet test --collect:"XPlat Code Coverage"
 - A reading that breaches a rule is still saved; only the duplicate alert is suppressed.
 - An available technician is Active and has no other work order in progress.
 - Zone energy cost is calculated on the zone's total consumption using the two-slab tariff.
-
-## AI Usage
-
-An AI assistant was used to help draft this README. All project code has been reviewed and can be explained by the author.
 
 ---
 
