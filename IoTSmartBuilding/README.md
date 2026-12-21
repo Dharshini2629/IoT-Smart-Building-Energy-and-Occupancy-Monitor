@@ -80,7 +80,7 @@ IoTSmartBuilding/
 
 ## Reports (R1 – R3) & Automated Tasks
 
-- **R1: Energy Per Zone Per Day (`vw_EnergyPerZone` view):** Daily energy usage aggregated by building and zone.
+- **R1: Energy Per Zone Per Day:** Aggregates persisted Power-device `kWh` rows from `Reading`, joined to Device, Zone and Building, grouped by the selected date and zone. The report reads the stored measurements directly, so it does not depend on a separately deployed `vw_EnergyPerZone` view.
 - **R2: Offline Devices Report (`BR2`):** Marks devices without a reading in the last 30 minutes as `Offline` and lists offline devices.
 - **R3: Work Orders By Status:** Displays work-order totals grouped by status (`Open`, `Assigned`, `Closed`).
 - **Timer Simulator:** Background `System.Timers.Timer` to periodically simulate live sensor readings.

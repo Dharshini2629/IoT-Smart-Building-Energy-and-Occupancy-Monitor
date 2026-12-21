@@ -2,14 +2,10 @@
 -- SPRINT 1 - DATABASE IMPLEMENTATION
 
 -- DATABASE CREATION
-IF DB_ID(N'IoTSmartBuildingDB') IS NULL
-BEGIN
-    CREATE DATABASE IoTSmartBuildingDB;
-END;
-GO
+
+CREATE DATABASE IoTSmartBuildingDB
 
 USE IoTSmartBuildingDB
-GO
 
 -- 1. CREATE TABLES
 -- BUILDING TABLE
@@ -230,7 +226,7 @@ SELECT * FROM DeviceThresholdRule;
 SELECT * FROM Reading;
 SELECT * FROM Alert;
 SELECT * FROM WorkOrder;
-GO
+
 
 -- 4. ENERGY VIEW
 CREATE OR ALTER VIEW vw_EnergyPerZone
@@ -601,7 +597,6 @@ UNION ALL SELECT 'WorkOrder', COUNT(*) FROM WorkOrder;
 
 --Check server name for the db connection
 SELECT @@SERVERNAME AS ServerName;
-
 
 
 USE IoTSmartBuildingDB;

@@ -724,10 +724,20 @@ namespace IoTSmartBuilding.Dao
         {
             List<EnergyPerZone> list = new List<EnergyPerZone>();
             string query = @"
-                SELECT BuildingName, ZoneName, ReadingDate, TotalEnergy
-                FROM vw_EnergyPerZone
-                WHERE ReadingDate = @ReadingDate
-                ORDER BY BuildingName, ZoneName;";
+                SELECT b.BuildingName,
+                       z.ZoneName,
+                       CAST(r.ReadingTime AS DATE) AS ReadingDate,
+                       SUM(r.ReadingValue) AS TotalEnergy
+                FROM dbo.Reading AS r
+                INNER JOIN dbo.Device AS d ON d.DeviceId = r.DeviceId
+                INNER JOIN dbo.Zone AS z ON z.ZoneId = d.ZoneId
+                INNER JOIN dbo.Building AS b ON b.BuildingId = z.BuildingId
+                WHERE d.DeviceType = 'Power'
+                  AND r.Unit = 'kWh'
+                  AND r.ReadingTime >= @ReadingDate
+                  AND r.ReadingTime < DATEADD(DAY, 1, @ReadingDate)
+                GROUP BY b.BuildingName, z.ZoneName, CAST(r.ReadingTime AS DATE)
+                ORDER BY b.BuildingName, z.ZoneName;";
 
             try
             {
