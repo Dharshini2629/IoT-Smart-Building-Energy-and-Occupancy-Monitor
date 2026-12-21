@@ -1,0 +1,15 @@
+@'
+**/bin/
+**/obj/
+**/TestResults/
+**/CoverageReport/
+**/CoverageReport82/
+**/CoverageReport82Target/
+**/CoverageReportImproved/
+**/CoverageReportImproved2/
+'@ | Set-Content .gitignore
+**/.vs/
+
+~$*
+
+~$*

@@ -1,51 +1,48 @@
-using System;
-using System.Collections.Generic;
 using System.Reflection;
-using IoTSmartBuilding.Dao;
+using NUnit.Framework;
 using IoTSmartBuilding.Entities;
 using IoTSmartBuilding.Main;
-using NUnit.Framework;
+using IoTSmartBuilding.Services;
 
 namespace IoTSmartBuilding.Tests
 {
-    [TestFixture]
     [NonParallelizable]
     public class MainModuleCoverageTests
     {
         [Test]
-        public void Run_ExercisesMenuHandlers()
+        public void Run_ExercisesMenuAndHandlers()
         {
-            ISmartBuildingService service = DispatchProxy.Create<ISmartBuildingService, MainServiceProxy>();
-            string input = string.Join(Environment.NewLine, new[]
-            {
-                "1", "Test Building", "Test Address", "",
-                "2", "M", "1", "Test Zone", "",
-                "3", "99", "1", "Test Device", "Power", "SN-1", "",
-                "4", "M", "1", "10", "",
-                "5", "1", "2",
-                "6", "Test Rule", "Power", "", "", "kWh",
-                "7", "1", "99", "1",
-                "8",
-                "9", "1", "Test issue",
-                "10", "99", "1", "1",
-                "11", "99", "1",
-                "12", "99", "1", "2026-12-01", "2026-12-02",
-                "13", "2026-12-02",
-                "14",
-                "15",
-                "16", "Open",
-                "17",
-                "19",
-                "0"
-            }) + Environment.NewLine;
-
             TextReader originalIn = Console.In;
             TextWriter originalOut = Console.Out;
+
             try
             {
-                Console.SetIn(new System.IO.StringReader(input));
-                Console.SetOut(new System.IO.StringWriter());
-                MainModule.Run(Array.Empty<string>(), service);
+                Console.SetIn(new StringReader("\ninvalid\n0\n"));
+                Console.SetOut(new StringWriter());
+                MainModule.Run(Array.Empty<string>());
+
+                ISmartBuildingService service = DispatchProxy.Create<ISmartBuildingService, ServiceProxy>();
+                InvokeHandler("HandleRegisterBuilding", service, "Head Office\n1 Main Road\nChennai\n");
+                InvokeHandler("HandleRegisterZone", service, "1\nLobby\n0\n");
+                InvokeHandler("HandleRegisterDevice", service, "1\nMeter 1\nPower\nP-001\n\n");
+                InvokeHandler("HandleAddReading", service, "1\n12.5\nkWh\n\n");
+                InvokeHandler("HandleGenerateSampleReadings", service, "1\n2\n");
+                InvokeHandler("HandleDefineThresholdRule", service, "Power limit\nPower\n\n\nkWh\n");
+                InvokeHandler("HandleAssignRuleToDevice", service, "1\n1\n");
+                InvokeHandler("HandleViewAlerts", service, "");
+                InvokeHandler("HandleCreateWorkOrder", service, "1\nRepair meter\n");
+                InvokeHandler("HandleAssignWorkOrder", service, "1\n1\n");
+                InvokeHandler("HandleCloseWorkOrder", service, "1\n");
+                InvokeHandler("HandleCalculateEnergyCost", service, "1\n2026-12-01\n2026-12-21\n");
+                InvokeHandler("HandleEnergyPerZoneReport", service, "2026-12-21\n");
+                InvokeHandler("HandleOfflineDevicesReport", service, "");
+                InvokeHandler("HandleWorkOrdersByStatusReport", service, "");
+                InvokeHandler("HandleMarkOfflineDevices", service, "");
+
+                InvokeHandler("HandleRegisterBuilding", service, "\nHead Office\n\n1 Main Road\nChennai\n");
+                InvokeHandler("HandleRegisterZone", service, "-1\n1\nLobby\n-1\n0\n");
+                InvokeHandler("HandleAddReading", service, "0\n1\nbad\n12.5\nbad\nkWh\nbad\n2026-12-21 10:30\n");
+                InvokeHandler("HandleDefineThresholdRule", service, "\nPower limit\nbad\nPower\nbad\n\nbad\n\nkWh\n");
             }
             finally
             {
@@ -53,57 +50,71 @@ namespace IoTSmartBuilding.Tests
                 Console.SetOut(originalOut);
             }
         }
-    }
 
-    public class MainServiceProxy : DispatchProxy
-    {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        private static void InvokeHandler(string methodName, ISmartBuildingService service, string input)
         {
-            switch (targetMethod?.Name)
+            TextReader originalIn = Console.In;
+            TextWriter originalOut = Console.Out;
+
+            try
             {
-                case "GetBuildings":
-                    return new List<Building> { new Building(1, "Building", "Address", "City", null) };
-                case "GetZones":
-                    return new List<Zone> { new Zone(1, 1, "Zone", 1, null) };
-                case "GetDevices":
-                    return new List<Device> { new Device(1, 1, "Device", "Power", "SN-1", "Online", null) };
-                case "GetTechnicians":
-                case "GetAvailableTechnicians":
-                    return new List<Technician> { new Technician(1, "Technician", "test@test.local", null, "Electrical", "Active") };
-                case "GetThresholdRules":
-                case "GetAvailableThresholdRules":
-                    return new List<ThresholdRule> { new ThresholdRule(1, "Rule", "Power", null, 100m, "kWh", "Active") };
-                case "GetReadings":
-                    return new List<Reading> { new Reading(1, 1, 10m, "kWh", DateTime.Today) };
-                case "GetAllWorkOrders":
-                case "GetWorkOrdersByStatus":
-                    return new List<WorkOrder> { new WorkOrder(1, 1, null, "Issue", "Open", DateTime.Today, null) };
-                case "GetAllAlerts":
-                    return new List<Alert> { new Alert(1, 1, 1, 1, "Alert", "High", "Open", DateTime.Today) };
-                case "GenerateSampleReadings":
-                    return new List<Reading> { new Reading(1, 1, 10m, "kWh", DateTime.Today) };
-                case "GetPowerReadingCount":
-                    return 1;
-                case "RegisterBuilding":
-                case "RegisterZone":
-                case "RegisterDevice":
-                case "AddReading":
-                case "DefineThresholdRule":
-                case "CreateWorkOrder":
-                    return 1;
-                case "CalculateEnergyConsumption":
-                case "CalculateEnergyCost":
-                    return 10m;
-                case "MarkOfflineDevices":
-                    return 1;
-                case "GetEnergyPerZonePerDay":
-                    return new List<EnergyPerZone> { new EnergyPerZone("Building", "Zone", DateTime.Today, 10m) };
-                case "GetOfflineDevices":
-                    return new List<Device> { new Device(1, 1, "Device", "Power", "SN-1", "Offline", null) };
-                case "GetWorkOrderStatusReport":
-                    return new List<WorkOrderStatusReport> { new WorkOrderStatusReport("Open", 1) };
-                default:
-                    return null;
+                Console.SetIn(new StringReader(input));
+                Console.SetOut(new StringWriter());
+                MethodInfo method = typeof(MainModule).GetMethod(methodName, BindingFlags.Static | BindingFlags.NonPublic)!;
+                method.Invoke(null, new object[] { service });
+            }
+            finally
+            {
+                Console.SetIn(originalIn);
+                Console.SetOut(originalOut);
+            }
+        }
+
+        public class ServiceProxy : DispatchProxy
+        {
+            protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+            {
+                switch (targetMethod?.Name)
+                {
+                    case "GenerateSampleReadings":
+                        return new List<Reading>
+                        {
+                            new Reading(1, 1, 12.5m, "kWh", DateTime.Now)
+                        };
+                    case "GetAllAlerts":
+                        return new List<Alert>
+                        {
+                            new Alert(1, 1, null, 1, "Threshold exceeded", "High", "Open", DateTime.Now)
+                        };
+                    case "GetEnergyPerZonePerDay":
+                        return new List<EnergyPerZone>
+                        {
+                            new EnergyPerZone("Head Office", "Lobby", DateTime.Today, 12.5m)
+                        };
+                    case "GetOfflineDevices":
+                        return new List<Device>
+                        {
+                            new Device(1, 1, "Meter 1", "Power", "P-001", "Offline", null)
+                        };
+                    case "GetWorkOrderStatusReport":
+                        return new List<WorkOrderStatusReport>
+                        {
+                            new WorkOrderStatusReport("Open", 2)
+                        };
+                    case "CalculateEnergyConsumption":
+                    case "CalculateEnergyCost":
+                        return 12.5m;
+                    case "RegisterBuilding":
+                    case "RegisterZone":
+                    case "RegisterDevice":
+                    case "AddReading":
+                    case "DefineThresholdRule":
+                    case "CreateWorkOrder":
+                    case "MarkOfflineDevices":
+                        return 1;
+                    default:
+                        return null;
+                }
             }
         }
     }
