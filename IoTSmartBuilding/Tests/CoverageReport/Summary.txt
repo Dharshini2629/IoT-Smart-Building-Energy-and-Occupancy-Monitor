@@ -1,0 +1,50 @@
+Summary
+  Generated on: 18-12-2026 - 09:58:29
+  Coverage date: 18-12-2026 - 09:57:35
+  Parser: Cobertura
+  Assemblies: 1
+  Classes: 28
+  Files: 28
+  Line coverage: 75.6%
+  Covered lines: 1591
+  Uncovered lines: 511
+  Coverable lines: 2102
+  Total lines: 3315
+  Branch coverage: 69.4% (435 of 626)
+  Covered branches: 435
+  Total branches: 626
+  Method coverage: 60.6% (182 of 300)
+  Full method coverage: 45% (135 of 300)
+  Covered methods: 182
+  Fully covered methods: 135
+  Total methods: 300
+
+IoTSmartBuilding                                               75.6%
+  IoTSmartBuilding.Dao.SmartBuildingServiceImpl                76.8%
+  IoTSmartBuilding.Dao.SqlSmartBuildingDao                     98.3%
+  IoTSmartBuilding.Entities.Alert                              52.5%
+  IoTSmartBuilding.Entities.Building                           48.1%
+  IoTSmartBuilding.Entities.Device                             53.4%
+  IoTSmartBuilding.Entities.DeviceThresholdRule                   0%
+  IoTSmartBuilding.Entities.EnergyConsumption                     0%
+  IoTSmartBuilding.Entities.EnergyPerZone                        50%
+  IoTSmartBuilding.Entities.Occupancy                             0%
+  IoTSmartBuilding.Entities.Reading                            56.6%
+  IoTSmartBuilding.Entities.Sensor                                0%
+  IoTSmartBuilding.Entities.Technician                         46.8%
+  IoTSmartBuilding.Entities.ThresholdRule                      52.7%
+  IoTSmartBuilding.Entities.WorkOrder                          54.5%
+  IoTSmartBuilding.Entities.WorkOrderStatusReport              63.6%
+  IoTSmartBuilding.Entities.Zone                                 50%
+  IoTSmartBuilding.Exceptions.DeviceOfflineException              0%
+  IoTSmartBuilding.Exceptions.DuplicateAlertException             0%
+  IoTSmartBuilding.Exceptions.InvalidReadingException           100%
+  IoTSmartBuilding.Exceptions.RecordNotFoundException           100%
+  IoTSmartBuilding.Exceptions.SmartBuildingException            100%
+  IoTSmartBuilding.Exceptions.TechnicianUnavailableException    100%
+  IoTSmartBuilding.Exceptions.ValidationException               100%
+  IoTSmartBuilding.Main.MainModule                             73.2%
+  IoTSmartBuilding.Main.ReadingSimulator                       80.9%
+  IoTSmartBuilding.Program                                        0%
+  IoTSmartBuilding.Util.DbConnection                            100%
+  IoTSmartBuilding.Util.PropertyReader                           78%

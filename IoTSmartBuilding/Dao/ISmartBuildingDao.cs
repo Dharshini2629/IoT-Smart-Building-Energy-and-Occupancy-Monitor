@@ -6,6 +6,16 @@ namespace IoTSmartBuilding.Dao
 {
     public interface ISmartBuildingDao
     {
+        List<Building> GetBuildings();
+        List<Zone> GetZones();
+        List<Device> GetDevices();
+        List<Technician> GetTechnicians();
+        List<Technician> GetAvailableTechnicians();
+        List<ThresholdRule> GetThresholdRules();
+        List<ThresholdRule> GetAvailableThresholdRules(int deviceId);
+        List<Reading> GetReadings();
+        List<WorkOrder> GetAllWorkOrders();
+        int GetPowerReadingCount(int zoneId, DateTime startDate, DateTime endDate);
         int RegisterBuilding(Building building);
         int RegisterZone(Zone zone);
         int RegisterDevice(Device device);

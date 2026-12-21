@@ -12,6 +12,8 @@ namespace IoTSmartBuilding.Entities
         private string serialNumber;
         private string? deviceStatus;
         private DateTime? installationDate;
+        private string? zoneName;
+        private string? buildingName;
 
         public Device()
         {
@@ -22,6 +24,8 @@ namespace IoTSmartBuilding.Entities
             serialNumber = string.Empty;
             deviceStatus = null;
             installationDate = null;
+            zoneName = null;
+            buildingName = null;
         }
 
         public Device(int deviceId, int zoneId,
@@ -78,6 +82,18 @@ namespace IoTSmartBuilding.Entities
         {
             get { return installationDate; }
             set { installationDate = value; }
+        }
+
+        public string? ZoneName
+        {
+            get { return zoneName; }
+            set { zoneName = value; }
+        }
+
+        public string? BuildingName
+        {
+            get { return buildingName; }
+            set { buildingName = value; }
         }
     }
 }

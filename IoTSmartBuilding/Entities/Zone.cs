@@ -10,6 +10,7 @@ namespace IoTSmartBuilding.Entities
         private string zoneName;
         private int? floorNumber;
         private DateTime? createdAt;
+        private string? buildingName;
 
         public Zone()
         {
@@ -18,6 +19,7 @@ namespace IoTSmartBuilding.Entities
             zoneName = string.Empty;
             floorNumber = null;
             createdAt = null;
+            buildingName = null;
         }
 
         public Zone(int zoneId, int buildingId,
@@ -58,6 +60,12 @@ namespace IoTSmartBuilding.Entities
         {
             get { return createdAt; }
             set { createdAt = value; }
+        }
+
+        public string? BuildingName
+        {
+            get { return buildingName; }
+            set { buildingName = value; }
         }
     }
 }

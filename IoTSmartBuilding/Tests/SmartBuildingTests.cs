@@ -2,15 +2,33 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 using NUnit.Framework;
-using IoTSmartBuilding.Services;
+using IoTSmartBuilding.Dao;
 using IoTSmartBuilding.Entities;
 using IoTSmartBuilding.Exceptions;
+using IoTSmartBuilding.Main;
 using IoTSmartBuilding.Util;
 
 namespace IoTSmartBuilding.Tests
 {
+    [SetUpFixture]
+    public class TestDatabaseEnvironment
+    {
+        [OneTimeSetUp]
+        public void ConfigureTestDatabase()
+        {
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("IOTSMARTBUILDING_DATABASE")))
+            {
+                Environment.SetEnvironmentVariable(
+                    "IOTSMARTBUILDING_DATABASE",
+                    "IoTSmartBuildingDB_Test",
+                    EnvironmentVariableTarget.Process);
+            }
+        }
+    }
+
     public class SmartBuildingTests
     {
         // =========================================================
@@ -39,7 +57,6 @@ namespace IoTSmartBuilding.Tests
             Assert.That(cost, Is.EqualTo(900m));
         }
 
-        [TestCase(-1, 0)]
         [TestCase(0, 0)]
         [TestCase(0.01, 0.05)]
         [TestCase(99.99, 499.95)]
@@ -49,6 +66,12 @@ namespace IoTSmartBuilding.Tests
         public void CalculateTariff_BoundaryAndRepresentativeValues_ReturnsExpected(decimal kwh, decimal expectedCost)
         {
             Assert.That(SmartBuildingServiceImpl.CalculateTariff(kwh), Is.EqualTo(expectedCost));
+        }
+
+        [Test]
+        public void CalculateTariff_NegativeConsumption_ThrowsValidationException()
+        {
+            Assert.Throws<ValidationException>(() => SmartBuildingServiceImpl.CalculateTariff(-1m));
         }
 
         [Test]
@@ -167,6 +190,19 @@ namespace IoTSmartBuilding.Tests
         }
 
         [Test]
+        public void BR1_AddReading_PowerUnitOnTemperatureDevice_IsRejected()
+        {
+            using TestFixtureScope scope = new TestFixtureScope();
+            using SmartBuildingServiceImpl service = new SmartBuildingServiceImpl();
+            int buildingId = scope.CreateBuilding(service);
+            int zoneId = scope.CreateZone(service, buildingId);
+            int deviceId = scope.CreateDevice(service, zoneId, "Temperature");
+
+            Assert.Throws<InvalidReadingException>(() =>
+                service.AddReading(new Reading(0, deviceId, 25m, "kWh", DateTime.Now)));
+        }
+
+        [Test]
         public void BR1_AddReading_NegativePower_ThrowsInvalidReadingException()
         {
             using TestFixtureScope scope = new TestFixtureScope();
@@ -233,8 +269,6 @@ namespace IoTSmartBuilding.Tests
                 new Reading(0, silentDeviceId, 22m, "Celsius", DateTime.Now.AddMinutes(-45)));
             scope.TrackReading(oldReadingId);
 
-            service.MarkOfflineDevices();
-
             List<Device> offline = service.GetOfflineDevices();
             Assert.That(offline.Any(device => device.DeviceId == activeDeviceId), Is.False);
             Assert.That(offline.Any(device => device.DeviceId == silentDeviceId), Is.True);
@@ -265,6 +299,67 @@ namespace IoTSmartBuilding.Tests
             }
 
             Assert.That(deviceAlerts, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void BR3_ConcurrentBreaches_CreateOnlyOneAlert()
+        {
+            using TestFixtureScope scope = new TestFixtureScope();
+            using SmartBuildingServiceImpl service = new SmartBuildingServiceImpl();
+
+            int buildingId = scope.CreateBuilding(service);
+            int zoneId = scope.CreateZone(service, buildingId);
+            int deviceId = scope.CreateDevice(service, zoneId, "Temperature");
+            int ruleId = scope.CreateRule(service, "Temperature", 18m, 28m, "Celsius");
+            service.AssignThresholdRuleToDevice(deviceId, ruleId);
+            scope.TrackDeviceRule(deviceId, ruleId);
+
+            Task<int>[] inserts = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+            {
+                using SmartBuildingServiceImpl concurrentService = new SmartBuildingServiceImpl();
+                return concurrentService.AddReading(new Reading(0, deviceId, 35m, "Celsius", DateTime.Now));
+            })).ToArray();
+            int[] readingIds = Task.WhenAll(inserts).GetAwaiter().GetResult();
+            foreach (int readingId in readingIds)
+                scope.TrackReading(readingId);
+
+            List<Alert> alerts = service.GetAllAlerts().FindAll(alert => alert.DeviceId == deviceId && alert.RuleId == ruleId);
+            foreach (Alert alert in alerts)
+                scope.TrackAlert(alert.AlertId);
+            Assert.That(alerts, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void BR3_ReadingsBelowMinimumAndAboveMaximum_CreateAlertsForTheCorrectRules()
+        {
+            using TestFixtureScope scope = new TestFixtureScope();
+            using SmartBuildingServiceImpl service = new SmartBuildingServiceImpl();
+
+            int buildingId = scope.CreateBuilding(service);
+            int zoneId = scope.CreateZone(service, buildingId);
+            int belowDeviceId = scope.CreateDevice(service, zoneId, "Temperature");
+            int aboveDeviceId = scope.CreateDevice(service, zoneId, "Temperature");
+            int belowRuleId = scope.CreateRule(service, "Temperature", 40m, 70m, "Celsius");
+            int aboveRuleId = scope.CreateRule(service, "Temperature", 40m, 70m, "Celsius");
+            service.AssignThresholdRuleToDevice(belowDeviceId, belowRuleId);
+            service.AssignThresholdRuleToDevice(aboveDeviceId, aboveRuleId);
+            scope.TrackDeviceRule(belowDeviceId, belowRuleId);
+            scope.TrackDeviceRule(aboveDeviceId, aboveRuleId);
+
+            int belowReadingId = service.AddReading(new Reading(0, belowDeviceId, 39m, "Celsius", DateTime.Now));
+            int aboveReadingId = service.AddReading(new Reading(0, aboveDeviceId, 71m, "Celsius", DateTime.Now));
+            scope.TrackReading(belowReadingId);
+            scope.TrackReading(aboveReadingId);
+
+            List<Alert> alerts = service.GetAllAlerts()
+                .FindAll(alert => alert.DeviceId == belowDeviceId || alert.DeviceId == aboveDeviceId);
+            foreach (Alert alert in alerts)
+                scope.TrackAlert(alert.AlertId);
+
+            Assert.That(alerts, Has.Count.EqualTo(2));
+            Assert.That(alerts.Any(alert => alert.DeviceId == belowDeviceId && alert.RuleId == belowRuleId && alert.ReadingId == belowReadingId), Is.True);
+            Assert.That(alerts.Any(alert => alert.DeviceId == aboveDeviceId && alert.RuleId == aboveRuleId && alert.ReadingId == aboveReadingId), Is.True);
+            Assert.That(alerts, Has.All.Property(nameof(Alert.Severity)).EqualTo("High"));
         }
 
         [Test]
@@ -313,11 +408,17 @@ namespace IoTSmartBuilding.Tests
             Assert.Throws<TechnicianUnavailableException>(() =>
                 service.AssignWorkOrder(workOrder1, inactiveTechId));
 
+            // Only active and currently available technicians are offered for assignment.
+            Assert.That(service.GetAvailableTechnicians().Any(technician => technician.TechnicianId == activeTechId), Is.True);
+            Assert.That(service.GetAvailableTechnicians().Any(technician => technician.TechnicianId == inactiveTechId), Is.False);
+
             // Available technician accepted -> status becomes Assigned
             service.AssignWorkOrder(workOrder1, activeTechId);
+            Assert.That(service.GetAvailableTechnicians().Any(technician => technician.TechnicianId == activeTechId), Is.False);
 
             List<WorkOrder> assignedOrders = service.GetWorkOrdersByStatus("Assigned");
             Assert.That(assignedOrders.Any(order => order.WorkOrderId == workOrder1 && order.TechnicianId == activeTechId), Is.True);
+            Assert.That(assignedOrders.Single(order => order.WorkOrderId == workOrder1).TechnicianName, Is.Not.Null.And.Not.Empty);
             List<WorkOrderStatusReport> groupedReport = service.GetWorkOrderStatusReport();
             Assert.That(groupedReport.Any(row => row.Status == "Assigned" && row.TotalCount >= 1), Is.True);
 
@@ -332,11 +433,59 @@ namespace IoTSmartBuilding.Tests
 
             // Close workOrder1 -> status becomes Closed, technician becomes available again
             service.CloseWorkOrder(workOrder1);
+            Assert.That(service.GetAvailableTechnicians().Any(technician => technician.TechnicianId == activeTechId), Is.True);
             List<WorkOrder> closed = service.GetWorkOrdersByStatus("Closed");
             Assert.That(closed.Any(order => order.WorkOrderId == workOrder1 && order.ClosedAt.HasValue), Is.True);
 
             service.AssignWorkOrder(workOrder2, activeTechId);
             service.CloseWorkOrder(workOrder2);
+        }
+
+        [Test]
+        public void BR4_ConcurrentAssignments_AllocateTechnicianToOnlyOneOrder()
+        {
+            using TestFixtureScope scope = new TestFixtureScope();
+            using SmartBuildingServiceImpl service = new SmartBuildingServiceImpl();
+
+            int buildingId = scope.CreateBuilding(service);
+            int zoneId = scope.CreateZone(service, buildingId);
+            int deviceId = scope.CreateDevice(service, zoneId, "Power");
+            int technicianId = scope.CreateTechnician("Active");
+            int firstOrderId = scope.CreateWorkOrder(service, deviceId, "Concurrent work order A");
+            int secondOrderId = scope.CreateWorkOrder(service, deviceId, "Concurrent work order B");
+
+            Task<bool>[] assignments = new[] { firstOrderId, secondOrderId }.Select(orderId => Task.Run(() =>
+            {
+                using SmartBuildingServiceImpl concurrentService = new SmartBuildingServiceImpl();
+                try
+                {
+                    concurrentService.AssignWorkOrder(orderId, technicianId);
+                    return true;
+                }
+                catch (TechnicianUnavailableException)
+                {
+                    return false;
+                }
+            })).ToArray();
+
+            bool[] results = Task.WhenAll(assignments).GetAwaiter().GetResult();
+            Assert.That(results.Count(result => result), Is.EqualTo(1));
+            Assert.That(results.Count(result => !result), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void FR1_Registration_RejectsDuplicateDeviceSerial()
+        {
+            using TestFixtureScope scope = new TestFixtureScope();
+            using SmartBuildingServiceImpl service = new SmartBuildingServiceImpl();
+            int buildingId = scope.CreateBuilding(service);
+            int zoneId = scope.CreateZone(service, buildingId);
+            string serialNumber = $"DUP-{Guid.NewGuid():N}";
+
+            int deviceId = service.RegisterDevice(new Device(0, zoneId, "Power Meter", "Power", serialNumber, null, null));
+            scope.TrackDevice(deviceId);
+            Assert.Throws<ValidationException>(() =>
+                service.RegisterDevice(new Device(0, zoneId, "Second Meter", "Power", serialNumber, null, null)));
         }
 
         [Test]
@@ -350,10 +499,13 @@ namespace IoTSmartBuilding.Tests
             int buildingId = scope.CreateBuilding(service);
             int zoneId = scope.CreateZone(service, buildingId);
             int powerDeviceId = scope.CreateDevice(service, zoneId, "Power");
+            Assert.That(service.GetPowerReadingCount(zoneId, testDay, testDay), Is.EqualTo(0));
 
             scope.TrackReading(service.AddReading(new Reading(0, powerDeviceId, 80m, "kWh", testDay.AddHours(9))));
             scope.TrackReading(service.AddReading(new Reading(0, powerDeviceId, 70m, "kWh", testDay.AddHours(10))));
             scope.TrackReading(service.AddReading(new Reading(0, powerDeviceId, 80m, "kWh", secondDay.AddHours(9))));
+
+            Assert.That(service.GetPowerReadingCount(zoneId, testDay, testDay), Is.EqualTo(2));
 
             // Set 1: Total = 150 kWh -> 100*5 + 50*8 = 900
             decimal consumption = service.CalculateEnergyConsumption(zoneId, testDay, testDay);
@@ -368,6 +520,83 @@ namespace IoTSmartBuilding.Tests
             // R1: Energy per zone per day
             List<EnergyPerZone> energyReport = service.GetEnergyPerZonePerDay(testDay);
             Assert.That(energyReport.Any(row => row.TotalEnergy == 150m), Is.True);
+        }
+
+        [Test]
+        public void GetRecordListings_ReturnInsertedRowsWithRelatedNames()
+        {
+            using TestFixtureScope scope = new TestFixtureScope();
+            using SmartBuildingServiceImpl service = new SmartBuildingServiceImpl();
+
+            int buildingId = scope.CreateBuilding(service);
+            int zoneId = scope.CreateZone(service, buildingId);
+            int deviceId = scope.CreateDevice(service, zoneId, "Power");
+            int technicianId = scope.CreateTechnician("Active");
+            int ruleId = scope.CreateRule(service, "Power", null, 100m, "kWh");
+            int readingId = service.AddReading(new Reading(0, deviceId, 25m, "kWh", DateTime.Now));
+            scope.TrackReading(readingId);
+            int workOrderId = scope.CreateWorkOrder(service, deviceId, "Listing work order");
+
+            Assert.That(service.GetBuildings().Any(item => item.BuildingId == buildingId), Is.True);
+            Assert.That(service.GetZones().Single(item => item.ZoneId == zoneId).BuildingName, Does.StartWith("TestBld_"));
+            Device listedDevice = service.GetDevices().Single(item => item.DeviceId == deviceId);
+            Assert.That(listedDevice.ZoneName, Does.StartWith("TestZone_"));
+            Assert.That(listedDevice.DeviceType, Is.EqualTo("Power"));
+            Assert.That(service.GetTechnicians().Any(item => item.TechnicianId == technicianId), Is.True);
+            Assert.That(service.GetThresholdRules().Any(item => item.RuleId == ruleId), Is.True);
+            Assert.That(service.GetAvailableThresholdRules(deviceId).Any(item => item.RuleId == ruleId), Is.True);
+            service.AssignThresholdRuleToDevice(deviceId, ruleId);
+            scope.TrackDeviceRule(deviceId, ruleId);
+            Assert.That(service.GetAvailableThresholdRules(deviceId).Any(item => item.RuleId == ruleId), Is.False);
+            Assert.That(service.GetReadings().Single(item => item.ReadingId == readingId).DeviceName, Is.EqualTo(listedDevice.DeviceName));
+            WorkOrder listedOrder = service.GetAllWorkOrders().Single(item => item.WorkOrderId == workOrderId);
+            Assert.That(listedOrder.DeviceName, Is.EqualTo(listedDevice.DeviceName));
+        }
+
+        [Test]
+        public async Task ReadingSimulator_SavesRepeatedReadingsAndStopsOnCancellation()
+        {
+            using TestFixtureScope scope = new TestFixtureScope();
+            using SmartBuildingServiceImpl service = new SmartBuildingServiceImpl();
+            int buildingId = scope.CreateBuilding(service);
+            int zoneId = scope.CreateZone(service, buildingId);
+            int deviceId = scope.CreateDevice(service, zoneId, "Power");
+            int ruleId = scope.CreateRule(service, "Power", 100m, null, "kWh");
+            service.AssignThresholdRuleToDevice(deviceId, ruleId);
+            scope.TrackDeviceRule(deviceId, ruleId);
+            List<Reading> generated = new List<Reading>();
+            List<Exception> errors = new List<Exception>();
+
+            using ReadingSimulator simulator = new ReadingSimulator(() => new SmartBuildingServiceImpl(), deviceId, 1);
+            simulator.Start(reading => generated.Add(reading), error => errors.Add(error));
+            Assert.Throws<InvalidOperationException>(() =>
+                simulator.Start(reading => generated.Add(reading), error => errors.Add(error)));
+
+            DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+            while (simulator.SavedReadingCount < 2 && DateTime.UtcNow < deadline)
+                await Task.Delay(100);
+
+            await simulator.StopAsync();
+            foreach (Reading reading in generated)
+                scope.TrackReading(reading.ReadingId);
+
+            Assert.That(errors, Is.Empty);
+            Assert.That(simulator.SavedReadingCount, Is.GreaterThanOrEqualTo(2));
+            Assert.That(generated, Has.All.Property(nameof(Reading.DeviceId)).EqualTo(deviceId));
+            Assert.That(generated, Has.All.Property(nameof(Reading.Unit)).EqualTo("kWh"));
+            Assert.That(generated, Has.All.Property(nameof(Reading.ReadingId)).GreaterThan(0));
+            Assert.That(service.GetReadings().Count(reading => generated.Any(saved => saved.ReadingId == reading.ReadingId)),
+                Is.EqualTo(generated.Count));
+            List<Alert> simulatorAlerts = service.GetAllAlerts()
+                .FindAll(alert => alert.DeviceId == deviceId && alert.RuleId == ruleId);
+            foreach (Alert alert in simulatorAlerts)
+                scope.TrackAlert(alert.AlertId);
+            Assert.That(simulatorAlerts, Has.Count.EqualTo(1));
+            Assert.That(generated.Any(reading => simulatorAlerts[0].ReadingId == reading.ReadingId), Is.True);
+
+            int savedCountWhenStopped = simulator.SavedReadingCount;
+            await Task.Delay(1100);
+            Assert.That(simulator.SavedReadingCount, Is.EqualTo(savedCountWhenStopped));
         }
 
         [Test]
@@ -433,6 +662,15 @@ namespace IoTSmartBuilding.Tests
 
         private sealed class TestFixtureScope : IDisposable
         {
+            public TestFixtureScope()
+            {
+                if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("IOTSMARTBUILDING_DATABASE")))
+                {
+                    throw new InvalidOperationException(
+                        "Set IOTSMARTBUILDING_DATABASE to a disposable SQL Server test database before running database-backed tests.");
+                }
+            }
+
             private readonly string _token = Guid.NewGuid().ToString("N")[..8];
             private readonly List<int> _alertIds = new List<int>();
             private readonly List<int> _readingIds = new List<int>();
@@ -499,55 +737,49 @@ namespace IoTSmartBuilding.Tests
 
             public void TrackReading(int id) => _readingIds.Add(id);
             public void TrackAlert(int id) => _alertIds.Add(id);
+            public void TrackDevice(int id) => _deviceIds.Add(id);
             public void TrackDeviceRule(int deviceId, int ruleId) => _deviceRules.Add((deviceId, ruleId));
 
             public void Dispose()
             {
-                try
+                using SqlConnection conn = DbConnection.GetConnection();
+                conn.Open();
+
+                foreach (int id in _alertIds)
+                    ExecuteDelete(conn, "DELETE FROM Alert WHERE AlertId = @Id", id);
+
+                foreach (int id in _readingIds)
                 {
-                    using SqlConnection conn = DbConnection.GetConnection();
-                    conn.Open();
-
-                    foreach (int id in _alertIds)
-                        ExecuteDelete(conn, "DELETE FROM Alert WHERE AlertId = @Id", id);
-
-                    foreach (int id in _readingIds)
-                    {
-                        ExecuteDelete(conn, "DELETE FROM Alert WHERE ReadingId = @Id", id);
-                        ExecuteDelete(conn, "DELETE FROM Reading WHERE ReadingId = @Id", id);
-                    }
-
-                    foreach (var pair in _deviceRules)
-                    {
-                        using SqlCommand cmd = new SqlCommand(
-                            "DELETE FROM DeviceThresholdRule WHERE DeviceId = @DeviceId AND RuleId = @RuleId", conn);
-                        cmd.Parameters.Add("@DeviceId", SqlDbType.Int).Value = pair.DeviceId;
-                        cmd.Parameters.Add("@RuleId", SqlDbType.Int).Value = pair.RuleId;
-                        cmd.ExecuteNonQuery();
-                    }
-
-                    foreach (int id in _workOrderIds)
-                        ExecuteDelete(conn, "DELETE FROM WorkOrder WHERE WorkOrderId = @Id", id);
-
-                    foreach (int id in _ruleIds)
-                        ExecuteDelete(conn, "DELETE FROM ThresholdRule WHERE RuleId = @Id", id);
-
-                    foreach (int id in _deviceIds)
-                        ExecuteDelete(conn, "DELETE FROM Device WHERE DeviceId = @Id", id);
-
-                    foreach (int id in _zoneIds)
-                        ExecuteDelete(conn, "DELETE FROM Zone WHERE ZoneId = @Id", id);
-
-                    foreach (int id in _buildingIds)
-                        ExecuteDelete(conn, "DELETE FROM Building WHERE BuildingId = @Id", id);
-
-                    foreach (int id in _technicianIds)
-                        ExecuteDelete(conn, "DELETE FROM Technician WHERE TechnicianId = @Id", id);
+                    ExecuteDelete(conn, "DELETE FROM Alert WHERE ReadingId = @Id", id);
+                    ExecuteDelete(conn, "DELETE FROM Reading WHERE ReadingId = @Id", id);
                 }
-                catch
+
+                foreach (var pair in _deviceRules)
                 {
-                    // Ignore cleanup errors if DB is unreachable during offline test runs
+                    using SqlCommand cmd = new SqlCommand(
+                        "DELETE FROM DeviceThresholdRule WHERE DeviceId = @DeviceId AND RuleId = @RuleId", conn);
+                    cmd.Parameters.Add("@DeviceId", SqlDbType.Int).Value = pair.DeviceId;
+                    cmd.Parameters.Add("@RuleId", SqlDbType.Int).Value = pair.RuleId;
+                    cmd.ExecuteNonQuery();
                 }
+
+                foreach (int id in _workOrderIds)
+                    ExecuteDelete(conn, "DELETE FROM WorkOrder WHERE WorkOrderId = @Id", id);
+
+                foreach (int id in _ruleIds)
+                    ExecuteDelete(conn, "DELETE FROM ThresholdRule WHERE RuleId = @Id", id);
+
+                foreach (int id in _deviceIds)
+                    ExecuteDelete(conn, "DELETE FROM Device WHERE DeviceId = @Id", id);
+
+                foreach (int id in _zoneIds)
+                    ExecuteDelete(conn, "DELETE FROM Zone WHERE ZoneId = @Id", id);
+
+                foreach (int id in _buildingIds)
+                    ExecuteDelete(conn, "DELETE FROM Building WHERE BuildingId = @Id", id);
+
+                foreach (int id in _technicianIds)
+                    ExecuteDelete(conn, "DELETE FROM Technician WHERE TechnicianId = @Id", id);
             }
 
             private static void ExecuteDelete(SqlConnection conn, string sql, int id)

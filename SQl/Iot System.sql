@@ -2,7 +2,10 @@
 -- SPRINT 1 - DATABASE IMPLEMENTATION
 
 -- DATABASE CREATION
-CREATE DATABASE IoTSmartBuildingDB
+IF DB_ID(N'IoTSmartBuildingDB') IS NULL
+BEGIN
+    CREATE DATABASE IoTSmartBuildingDB;
+END;
 GO
 
 USE IoTSmartBuildingDB
@@ -15,7 +18,8 @@ CREATE TABLE Building (
     BuildingName VARCHAR(100) NOT NULL,
     Address VARCHAR(200) NOT NULL,
     City VARCHAR(50),
-    CreatedAt DATETIME2 DEFAULT GETDATE()
+    CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    CONSTRAINT UQ_Building_Name_Address UNIQUE (BuildingName, Address)
 )
 
 -- ZONE TABLE
@@ -24,8 +28,9 @@ CREATE TABLE Zone (
     BuildingId INT NOT NULL REFERENCES Building(BuildingId),
     ZoneName VARCHAR(100) NOT NULL,
     FloorNumber INT,
-    CreatedAt DATETIME2 DEFAULT GETDATE(),
-    CONSTRAINT UQ_Zone_Building UNIQUE(BuildingId, ZoneName)
+    CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    CONSTRAINT UQ_Zone_Building UNIQUE(BuildingId, ZoneName),
+    CONSTRAINT CK_Zone_FloorNumber CHECK (FloorNumber IS NULL OR FloorNumber >= 0)
 )
 
 -- TECHNICIAN TABLE
@@ -35,7 +40,7 @@ CREATE TABLE Technician (
     Email VARCHAR(100) NOT NULL UNIQUE,
     Phone VARCHAR(15),
     Specialization VARCHAR(100),
-    TechnicianStatus VARCHAR(20) DEFAULT 'Active'
+    TechnicianStatus VARCHAR(20) NOT NULL DEFAULT 'Active'
 )
 
 -- DEVICE TABLE
@@ -45,8 +50,10 @@ CREATE TABLE Device (
     DeviceName VARCHAR(100) NOT NULL,
     DeviceType VARCHAR(50) NOT NULL,
     SerialNumber VARCHAR(100) NOT NULL UNIQUE,
-    DeviceStatus VARCHAR(20) DEFAULT 'Online',
-    InstallationDate DATE
+    DeviceStatus VARCHAR(20) NOT NULL DEFAULT 'Online',
+    InstallationDate DATE,
+    CONSTRAINT CK_Device_Type CHECK (DeviceType IN ('Power', 'Temperature')),
+    CONSTRAINT CK_Device_Status CHECK (DeviceStatus IN ('Online', 'Offline'))
 )
 
 -- THRESHOLD RULE TABLE
@@ -57,14 +64,15 @@ CREATE TABLE ThresholdRule (
     MinimumValue DECIMAL(10,2),
     MaximumValue DECIMAL(10,2),
     Unit VARCHAR(20) NOT NULL,
-    RuleStatus VARCHAR(20) DEFAULT 'Active'
+    RuleStatus VARCHAR(20) NOT NULL DEFAULT 'Active',
+    CONSTRAINT CK_ThresholdRule_MinMax CHECK (MinimumValue IS NULL OR MaximumValue IS NULL OR MinimumValue <= MaximumValue)
 )
 
 -- DEVICE THRESHOLD RULE TABLE
 CREATE TABLE DeviceThresholdRule (
     DeviceId INT NOT NULL REFERENCES Device(DeviceId),
     RuleId INT NOT NULL REFERENCES ThresholdRule(RuleId),
-    AssignedAt DATETIME2 DEFAULT GETDATE(),
+    AssignedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
     PRIMARY KEY(DeviceId, RuleId)
 )
 
@@ -74,7 +82,7 @@ CREATE TABLE Reading (
     DeviceId INT NOT NULL REFERENCES Device(DeviceId),
     ReadingValue DECIMAL(12,2) NOT NULL,
     Unit VARCHAR(20) NOT NULL,
-    ReadingTime DATETIME2 DEFAULT GETDATE()
+    ReadingTime DATETIME2 NOT NULL DEFAULT SYSDATETIME()
 )
 
 -- ALERT TABLE
@@ -85,8 +93,8 @@ CREATE TABLE Alert (
     RuleId INT REFERENCES ThresholdRule(RuleId),
     AlertMessage VARCHAR(300) NOT NULL,
     Severity VARCHAR(20) NOT NULL,
-    AlertStatus VARCHAR(20) DEFAULT 'Open',
-    CreatedAt DATETIME2 DEFAULT GETDATE()
+    AlertStatus VARCHAR(20) NOT NULL DEFAULT 'Open',
+    CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME()
 )
 
 -- WORK ORDER TABLE
@@ -95,9 +103,11 @@ CREATE TABLE WorkOrder (
     DeviceId INT NOT NULL REFERENCES Device(DeviceId),
     TechnicianId INT REFERENCES Technician(TechnicianId),
     IssueDescription VARCHAR(300) NOT NULL,
-    WorkOrderStatus VARCHAR(30) DEFAULT 'Open',
-    CreatedAt DATETIME2 DEFAULT GETDATE(),
-    ClosedAt DATETIME2
+    WorkOrderStatus VARCHAR(30) NOT NULL DEFAULT 'Open',
+    CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    ClosedAt DATETIME2,
+    CONSTRAINT CK_WorkOrder_Status CHECK (WorkOrderStatus IN ('Open', 'Assigned', 'Closed')),
+    CONSTRAINT CK_WorkOrder_ClosedDate CHECK (ClosedAt IS NULL OR ClosedAt >= CreatedAt)
 )
 
 -- 2. INSERT SAMPLE RECORDS
@@ -219,11 +229,11 @@ SELECT * FROM ThresholdRule;
 SELECT * FROM DeviceThresholdRule;
 SELECT * FROM Reading;
 SELECT * FROM Alert;
-SELECT * FROM WorkOrder
+SELECT * FROM WorkOrder;
+GO
 
 -- 4. ENERGY VIEW
-Go
-CREATE VIEW vw_EnergyPerZone
+CREATE OR ALTER VIEW vw_EnergyPerZone
 AS
 SELECT
     B.BuildingName,
@@ -235,7 +245,9 @@ INNER JOIN Zone Z ON B.BuildingId = Z.BuildingId
 INNER JOIN Device D ON Z.ZoneId = D.ZoneId
 INNER JOIN Reading R ON D.DeviceId = R.DeviceId
 WHERE D.DeviceType = 'Power'
-GROUP BY B.BuildingName, Z.ZoneName, CAST(R.ReadingTime AS DATE);
+  AND R.Unit = 'kWh'
+GROUP BY B.BuildingName, Z.ZoneId, Z.ZoneName, CAST(R.ReadingTime AS DATE);
+GO
 
 -- VIEW CHECK
 SELECT * FROM vw_EnergyPerZone;
@@ -281,7 +293,18 @@ WHERE R.Unit = 'kWh'
 GROUP BY B.BuildingName, Z.ZoneName, CAST(R.ReadingTime AS DATE), R.Unit
 ORDER BY ReadingDate, B.BuildingName, Z.ZoneName;
 
--- OFFLINE DEVICES REPORT
+-- OFFLINE DEVICES REPORT: refresh the 30-minute inactivity state before listing.
+UPDATE Device
+SET DeviceStatus = 'Offline'
+WHERE ISNULL(DeviceStatus, '') <> 'Offline'
+  AND NOT EXISTS
+  (
+      SELECT 1 FROM Reading R
+      WHERE R.DeviceId = Device.DeviceId
+        AND R.ReadingTime >= DATEADD(MINUTE, -30, SYSDATETIME())
+        AND R.ReadingTime <= SYSDATETIME()
+  );
+
 SELECT
     D.DeviceId,
     D.DeviceName,
@@ -381,31 +404,8 @@ FROM WorkOrder
 WHERE ClosedAt < CreatedAt;
 
 
--- 10. ADD CHECK CONSTRAINTS
-
--- THRESHOLD CONSTRAINT
-ALTER TABLE ThresholdRule
-ADD CONSTRAINT CK_ThresholdRule_MinMax
-CHECK (
-    MinimumValue IS NULL
-    OR MaximumValue IS NULL
-    OR MinimumValue <= MaximumValue
-);
-
-
--- FLOOR CONSTRAINT
-ALTER TABLE Zone
-ADD CONSTRAINT CK_Zone_FloorNumber
-CHECK (FloorNumber >= 0);
-
--- WORK ORDER DATE CONSTRAINT
-ALTER TABLE WorkOrder
-ADD CONSTRAINT CK_WorkOrder_ClosedDate
-CHECK (
-    ClosedAt IS NULL
-    OR ClosedAt >= CreatedAt
-);
-
+-- 10. CHECK CONSTRAINTS
+-- Threshold, floor, device-type/status and work-order checks are declared in CREATE TABLE above.
 -- VERIFY CHECK CONSTRAINTS
 SELECT
     T.TABLE_NAME,
@@ -431,9 +431,16 @@ WHERE T.is_ms_shipped = 0
 ORDER BY T.name, I.name;
 
 -- 12. CREATE PERFORMANCE INDEXES
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET QUOTED_IDENTIFIER ON;
+SET NUMERIC_ROUNDABORT OFF;
+GO
 
 -- DEVICE INDEX
-GO
 CREATE NONCLUSTERED INDEX IX_Device_ZoneId
 ON Device (ZoneId)
 
@@ -450,9 +457,14 @@ ON Alert (DeviceId);
 CREATE NONCLUSTERED INDEX IX_WorkOrder_Status
 ON WorkOrder (WorkOrderStatus);
 
--- WORK ORDER TECHNICIAN INDEX
-CREATE NONCLUSTERED INDEX IX_WorkOrder_TechnicianId
-ON WorkOrder (TechnicianId);
+-- WORK ORDER TECHNICIAN AVAILABILITY: one Assigned order per technician
+CREATE UNIQUE NONCLUSTERED INDEX UX_WorkOrder_AssignedTechnician
+ON WorkOrder (TechnicianId)
+WHERE WorkOrderStatus = 'Assigned';
+
+-- LOCKED ALERT-SUPPRESSION WINDOW LOOKUP
+CREATE NONCLUSTERED INDEX IX_Alert_DeviceRuleCreatedAt
+ON Alert (DeviceId, RuleId, CreatedAt);
 
 -- 13. JOIN OPERATIONS
 

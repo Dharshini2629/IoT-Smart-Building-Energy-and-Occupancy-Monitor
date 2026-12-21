@@ -10,6 +10,7 @@ namespace IoTSmartBuilding.Entities
         private decimal readingValue;
         private string unit;
         private DateTime? readingTime;
+        private string? deviceName;
 
         public Reading()
         {
@@ -18,6 +19,7 @@ namespace IoTSmartBuilding.Entities
             readingValue = 0;
             unit = string.Empty;
             readingTime = null;
+            deviceName = null;
         }
 
         public Reading(int readingId, int deviceId,
@@ -58,6 +60,12 @@ namespace IoTSmartBuilding.Entities
         {
             get { return readingTime; }
             set { readingTime = value; }
+        }
+
+        public string? DeviceName
+        {
+            get { return deviceName; }
+            set { deviceName = value; }
         }
     }
 }

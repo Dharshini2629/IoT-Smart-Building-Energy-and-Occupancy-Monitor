@@ -32,7 +32,10 @@ namespace IoTSmartBuilding.Util
                 .GetProperty("DefaultConnection");
 
             string hostname = settings.GetProperty("Hostname").GetString()!;
-            string database = settings.GetProperty("Database").GetString()!;
+            string? databaseOverride = Environment.GetEnvironmentVariable("IOTSMARTBUILDING_DATABASE");
+            string database = string.IsNullOrWhiteSpace(databaseOverride)
+                ? settings.GetProperty("Database").GetString()!
+                : databaseOverride;
             string username = settings.GetProperty("Username").GetString()!;
             string password = settings.GetProperty("Password").GetString()!;
             int port = settings.GetProperty("Port").GetInt32();

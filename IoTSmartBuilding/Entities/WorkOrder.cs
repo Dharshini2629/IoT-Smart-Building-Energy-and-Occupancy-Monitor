@@ -12,6 +12,8 @@ namespace IoTSmartBuilding.Entities
         private string? workOrderStatus;
         private DateTime? createdAt;
         private DateTime? closedAt;
+        private string? technicianName;
+        private string? deviceName;
 
         public WorkOrder()
         {
@@ -22,12 +24,14 @@ namespace IoTSmartBuilding.Entities
             workOrderStatus = null;
             createdAt = null;
             closedAt = null;
+            technicianName = null;
+            deviceName = null;
         }
 
         public WorkOrder(int workOrderId, int deviceId,
             int? technicianId, string issueDescription,
             string? workOrderStatus, DateTime? createdAt,
-            DateTime? closedAt)
+            DateTime? closedAt, string? technicianName = null)
         {
             this.workOrderId = workOrderId;
             this.deviceId = deviceId;
@@ -36,6 +40,7 @@ namespace IoTSmartBuilding.Entities
             this.workOrderStatus = workOrderStatus;
             this.createdAt = createdAt;
             this.closedAt = closedAt;
+            this.technicianName = technicianName;
         }
 
         public int WorkOrderId
@@ -78,6 +83,18 @@ namespace IoTSmartBuilding.Entities
         {
             get { return closedAt; }
             set { closedAt = value; }
+        }
+
+        public string? TechnicianName
+        {
+            get { return technicianName; }
+            set { technicianName = value; }
+        }
+
+        public string? DeviceName
+        {
+            get { return deviceName; }
+            set { deviceName = value; }
         }
     }
 }
